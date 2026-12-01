@@ -1,0 +1,160 @@
+from socket import *
+from sys import *
+from getmac import get_mac_address
+import requests 
+
+def show_help():
+    help_text = """
+nt_scanner - Lightweight Python TCP Port & Host Scanner
+
+Usage:
+  python nt_scanner.py <host> [port | start_port-end_port] [output_file]
+  python nt_scanner.py -h | --help
+
+Arguments:
+  host          Target IPv4 address or domain name (e.g., 127.0.0.1)
+  ports         (Optional) Single port (e.g., 80) or range (e.g., 20-443).
+                Defaults to ports 1-3299 if omitted.
+  output_file   (Optional) File path to save open port results.
+
+Options:
+  -h, --help    Show this help message and exit.
+
+Examples:
+  python nt_scanner.py 127.0.0.1
+  python nt_scanner.py 192.168.1.1 20-1000
+  python nt_scanner.py 192.168.1.1 1-1024 scan_results.txt
+"""
+    print(help_text.strip())
+    exit(0)
+
+def parametres():
+    
+    if len(argv)<2:
+        print("Usage: python nt_scanner.py <host> [start_port-end_port]")
+        exit(1)
+    
+ 
+    host = argv[1]
+    ports = argv[2] if len(argv) > 2 else ""
+    
+    output = argv[3] if len(argv) >3 else ""
+
+    if ports !="":
+        try :
+            if ports.find("-")!=-1:
+                p1=int(ports[0:ports.find("-")])
+                p2=int(ports[ports.find("-")+1:])
+            else :
+                p1=p2
+        except :
+            print("the porst must be integer ")
+            exit(1)
+        if p1>p2:
+            print("The second ports must be superior of the first port\n")
+            exit(1)
+    port=[]
+    if ports == "":
+          for i in range(1,3300):
+                port.append(i)
+    else :
+         for i in range(p1,p2+1):
+              port.append(i)
+
+    return host,port,output
+
+def detect_ports(p):
+    known_ports = {
+    20: {"protocol": "TCP", "service": "FTP Data"},
+    21: {"protocol": "TCP", "service": "FTP Control"},
+    22: {"protocol": "TCP", "service": "SSH"},
+    23: {"protocol": "TCP", "service": "Telnet"},
+    25: {"protocol": "TCP", "service": "SMTP"},
+    53: {"protocol": "TCP/UDP", "service": "DNS"},
+    67: {"protocol": "UDP", "service": "DHCP Server"},
+    68: {"protocol": "UDP", "service": "DHCP Client"},
+    69: {"protocol": "UDP", "service": "TFTP"},
+    80: {"protocol": "TCP", "service": "HTTP"},
+    88: {"protocol": "TCP/UDP", "service": "Kerberos"},
+    110: {"protocol": "TCP", "service": "POP3"},
+    123: {"protocol": "UDP", "service": "NTP"},
+    137: {"protocol": "TCP/UDP", "service": "NetBIOS Name Service"},
+    138: {"protocol": "TCP/UDP", "service": "NetBIOS Datagram Service"},
+    139: {"protocol": "TCP/UDP", "service": "NetBIOS Session Service"},
+    143: {"protocol": "TCP", "service": "IMAP"},
+    161: {"protocol": "UDP", "service": "SNMP"},
+    162: {"protocol": "UDP", "service": "SNMP Trap"},
+    179: {"protocol": "TCP", "service": "BGP"},
+    389: {"protocol": "TCP/UDP", "service": "LDAP"},
+    443: {"protocol": "TCP/UDP", "service": "HTTPS"},
+    445: {"protocol": "TCP", "service": "SMB"},
+    636: {"protocol": "TCP", "service": "LDAPS"},
+    993: {"protocol": "TCP", "service": "IMAPS"},
+    995: {"protocol": "TCP", "service": "POP3S"},
+    1433: {"protocol": "TCP", "service": "Microsoft SQL Server"},
+    1521: {"protocol": "TCP", "service": "Oracle Database"},
+    1723: {"protocol": "TCP", "service": "PPTP"},
+    3306: {"protocol": "TCP", "service": "MySQL / MariaDB"},
+    3389: {"protocol": "TCP/UDP", "service": "RDP"},
+    5432: {"protocol": "TCP", "service": "PostgreSQL"},
+    5900: {"protocol": "TCP", "service": "VNC"},
+    8000: {"protocol": "TCP", "service": "HTTP Alternate / Proxy"},
+    8080: {"protocol": "TCP", "service": "HTTP Alternate / Proxy"},
+    }
+    return (f'protocol:{known_ports[p]["protocol"]}/ service:{known_ports[p]["service"]}')
+def scan(host,port,output):
+    r=0
+
+    for p in port :
+        info = {
+        "ip": host,
+        "port": p,
+        "status": "Closed",
+        "mac_address": None,
+        "hostname": None,
+        "service": None,
+        "manufacturer" :None,
+        }
+        info_list=[]
+        with socket(AF_INET, SOCK_STREAM) as s:
+            s.settimeout(0.01)
+            if s.connect_ex((host, p)) == 0:
+                r+=1
+                info["status"] = "Open"
+                
+                if host == "127.0.0.1":
+                    info["mac_address"] = get_mac_address()
+                else :
+                    info["mac_address"] = get_mac_address(host=host)
+                try:
+                    info["hostname"] = gethostbyaddr(host)[0]
+                except herror:
+                    info["hostname"] = "Unknown"
+
+                try:
+                    info["service"] = detect_ports(int(p))
+                except :
+                    info["service"] = "Unknown"
+                print(f' [+]port {p} is open\n [+]mac adresse:{info["mac_address"]}\n [+]hostname : {info["hostname"]} \n [+]service: {info["service"]}')
+                try :
+                    response = requests.get(f'https://api.macvendors.com/{info["mac_address"]}')
+                except:
+                    print("api expired")
+                if response.status_code == 200:
+                    info["manufacturer"] = response.text
+                    print(f" [+]Manufacturer: {info['manufacturer']}")
+                if output !="":
+                    f = open(output,"a")
+                    f.write(f'ip: {info["ip"]}\nport: {info["port"]}\nstatus: {info["status"]}\nmac_address: {info["mac_address"]}\nhostname: {info["hostname"]}\nservice: {info["service"]}\nmanufacturer: {info["manufacturer"]}\n//////////////////\n')
+                    f.close()
+
+                info_list.append(info)
+
+                
+    if r==0:
+        print("All ports in the port list is closed")
+if __name__ == "__main__":
+    if ("-h" in argv)  or( "--help " in argv): 
+        show_help()
+    host,port,output = parametres()
+    scan(host,port,output)
