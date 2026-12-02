@@ -17,12 +17,14 @@ Arguments:
   ports         (Optional) Single port (e.g., 80) or range (e.g., 20-443).
                 Defaults to ports 1-3299 if omitted.
   output_file   (Optional) File path to save open port results.
+  verbose        (Optional)  for verbose output
 
 Options:
   -h, --help    Show this help message and exit.
+  -v            for verbose output
 
 Examples:
-  python nt_scanner.py 127.0.0.1
+  python nt_scanner.py 127.0.0.1 -v
   python nt_scanner.py 192.168.1.1 20-1000
   python nt_scanner.py 192.168.1.1 1-1024 scan_results.txt
 """
@@ -31,10 +33,13 @@ Examples:
 
 
 def parametres():
+    global verbose
     if len(argv) < 2:
         print("Usage: python nt_scanner.py <host> [start_port-end_port]")
         exit(1)
-
+    verbose = "-v" in argv
+    if verbose:
+        argv.remove("-v")
     host = argv[1]
     ports = argv[2] if len(argv) > 2 else ""
     output = argv[3] if len(argv) > 3 else ""
@@ -44,15 +49,20 @@ def parametres():
             if ports.find("-") != -1:
                 p1 = int(ports[0:ports.find("-")])
                 p2 = int(ports[ports.find("-") + 1:])
+                if p1<0 or p2>65535:
+                    print("Ports range incorrect\n")
+                    exit(0)
+                if p1 > p2:
+                    print("The second ports must be superior of the first port\n")
+                    exit(1)
+                
+
             else:
                 p1 = p2 = int(ports)
         except:
-            print("the porst must be integer ")
+            print("the port must be integer ")
             exit(1)
-        if p1 > p2:
-            print("The second ports must be superior of the first port\n")
-            exit(1)
-
+        
     port = []
     if ports == "":
         for i in range(1, 3300):
@@ -132,7 +142,7 @@ def scan(host, port, output):
     r = 0
     info_list = []
     mac_address, hostname, manufacturer = get_host_details(host)
-
+    
     for p in port:
         info = {
             "ip": host,
@@ -143,6 +153,8 @@ def scan(host, port, output):
             "service": None,
             "manufacturer": manufacturer,
         }
+        if verbose and p%(len(port)//10) == 0:
+            print(f"[+]Now scanning port: {p} ",flush=True)
         with socket(AF_INET, SOCK_STREAM) as s:
             s.settimeout(0.05)
             if s.connect_ex((host, p)) == 0:
@@ -174,6 +186,7 @@ def scan(host, port, output):
                             f'manufacturer: {info["manufacturer"]}\n'
                             f'//////////////////\n'
                         )
+                
 
                 info_list.append(info)
 
