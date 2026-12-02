@@ -144,7 +144,7 @@ def scan(host, port, output):
             "manufacturer": manufacturer,
         }
         with socket(AF_INET, SOCK_STREAM) as s:
-            s.settimeout(0.5)
+            s.settimeout(0.05)
             if s.connect_ex((host, p)) == 0:
                 r += 1
                 info["status"] = "Open"
